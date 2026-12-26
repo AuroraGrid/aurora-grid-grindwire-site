@@ -5,6 +5,9 @@ on:
   # Runs on pushes targeting the default branch
   push:
     branches: ["main"]
+    paths-ignore:
+      - "RIGHTS-NOTICE.md"
+      - "THIRD-PARTY-NOTICES*"
 
   # Allows you to run this workflow manually from the Actions tab
   workflow_dispatch:
@@ -31,13 +34,27 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Stage public Pages upload boundary (exclude held notices & repo internals)
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf _pages_dist
+          mkdir -p _pages_dist/docs
+          cp -a .nojekyll index.html checkout.html release.html payment-links.json CHANGELOG.md _pages_dist/
+          cp -a docs/AURORA_GRID_V2_CANONICAL.md _pages_dist/docs/
+          cp -a portfolio release _pages_dist/
+          # Guardrail: fail closed if any held notice or internal repo metadata entered staging
+          if find _pages_dist -iname 'RIGHTS-NOTICE*' -o -iname 'THIRD-PARTY-NOTICES*' -o -name '.git*' | grep -q .; then
+            echo "ERROR: held material detected in _pages_dist" >&2
+            exit 1
+          fi
       - name: Setup Pages
         uses: actions/configure-pages@v5
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          # Upload entire repository
-          path: '.'
+          # Upload ONLY the explicitly staged public site boundary
+          path: '_pages_dist'
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
